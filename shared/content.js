@@ -1,6 +1,6 @@
 export const CONTENT_KEY = 'site:published';
 export const MAX_CONTENT = 160 * 1024;
-export const MAX_IMAGE = 5 * 1024 * 1024;
+export const MAX_IMAGE = 1 * 1024 * 1024;
 export const FOOTER_CREDIT_LIMIT = 240;
 export const pageIds = ['home', 'before-you-fly', 'after-arrival', 'housing', 'living-in-reno', 'shopping', 'resources', 'about'];
 export const relatedGuides = {

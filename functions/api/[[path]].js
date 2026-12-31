@@ -2,7 +2,7 @@ import starter from '../../shared/starter.json' with {type: 'json'};
 import {cleanContent, CONTENT_KEY, imageKey, MAX_CONTENT, referencedImages} from '../../shared/content.js';
 import {login, logout, session} from '../../server/auth.js';
 import {json, readJSON, RequestError, sameOrigin} from '../../server/http.js';
-import {serveImage, uploadImage} from '../../server/images.js';
+import {haveImages, listImages, serveImage, uploadImage} from '../../server/images.js';
 import {withMutation} from '../../server/mutations.js';
 import {upgradeContent} from '../../shared/upgrade.js';
 
@@ -25,10 +25,8 @@ async function save(incoming, env, current, markPending) {
   }
   const keys = [...referencedImages(content)];
   if (keys.length > 100) throw new RequestError(400, 'A site can reference up to 100 photographs.');
-  // Keep storage requests within the runtime's simultaneous connection limit.
-  for (let offset = 0; offset < keys.length; offset += 5) {
-    const objects = await Promise.all(keys.slice(offset, offset + 5).map(key => env.PHOTOS.head(key)));
-    if (objects.some(object => !object)) throw new RequestError(400, 'A referenced photograph is missing. Restore it or select a replacement.');
+  if (!await haveImages(env.PHOTOS, keys)) {
+    throw new RequestError(400, 'A referenced photograph is missing. Restore it or select a replacement.');
   }
   const result = {...content, revision: crypto.randomUUID(), updatedAt: new Date().toISOString()};
   await markPending(result.revision);
@@ -46,7 +44,7 @@ async function removeImage(request, env, key, current) {
   if (Date.now() - Date.parse(current.updatedAt) < imageCooldown) {
     throw new RequestError(409, 'Wait two minutes after publishing before deleting photographs.');
   }
-  await env.PHOTOS.delete(key);
+  await env.PHOTOS.prepare('DELETE FROM photos WHERE key = ?').bind(key).run();
   return new Response(null, {status: 204, headers: {'Cache-Control': 'no-store'}});
 }
 
@@ -76,24 +74,17 @@ async function route(request, env) {
       }
     }
     if (path === 'admin/images') {
-      if (method === 'POST') return withMutation(env.PHOTOS, () => published(env), async () => {
-        const objects = await env.PHOTOS.list({prefix: 'images/', limit: 250});
-        if (objects.truncated || objects.objects.length >= 250) {
-          throw new RequestError(409, 'The photo library is full. Back up and delete unused photos before uploading.');
-        }
-        return json(await uploadImage(request, env.PHOTOS), 201);
-      });
+      if (method === 'POST') return json(await uploadImage(request, env.PHOTOS), 201);
       if (method === 'GET') {
-        const cursor = searchParams.get('cursor') || undefined;
-        if (cursor && cursor.length > 3000) throw new RequestError(400, 'Invalid photo page.');
-        const result = await env.PHOTOS.list({prefix: 'images/', cursor, limit: 40});
-        return json({keys: result.objects.map(object => object.key).filter(key => imageKey.test(key)),
-          cursor: result.truncated ? result.cursor : null});
+        const cursor = searchParams.get('cursor') ?? '';
+        if (cursor && !imageKey.test(cursor)) throw new RequestError(400, 'Invalid photo page.');
+        return json(await listImages(env.PHOTOS, cursor));
       }
     }
     const key = path.slice('admin/'.length);
     if (imageKey.test(key)) {
       if (method === 'GET') return serveImage(request, env.PHOTOS, key, true);
+      if (method === 'PUT') return json(await uploadImage(request, env.PHOTOS, key));
       if (method === 'DELETE') return withMutation(env.PHOTOS, () => published(env), current => removeImage(request, env, key, current));
     }
   }

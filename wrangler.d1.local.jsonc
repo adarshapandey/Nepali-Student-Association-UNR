@@ -1,0 +1,9 @@
+{
+  "name": "nsa-reno-local",
+  "compatibility_date": "2026-12-15",
+  "d1_databases": [{
+    "binding": "PHOTOS",
+    "database_name": "nsa-reno-photos-local",
+    "database_id": "9ed47860-18e1-4934-8c5e-c54f73fc50d3"
+  }]
+}

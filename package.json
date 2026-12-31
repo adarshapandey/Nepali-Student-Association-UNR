@@ -9,10 +9,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "dev:pages": "npm run build && wrangler pages dev dist --kv CONTENT --r2 PHOTOS --compatibility-date 2026-12-15 --ip localhost",
+    "dev:pages": "npm run db:local && npm run build && wrangler pages dev dist --kv CONTENT --d1 PHOTOS=9ed47860-18e1-4934-8c5e-c54f73fc50d3 --compatibility-date 2026-12-15 --ip localhost",
     "credentials": "node scripts/credentials.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "test:browser": "npm run build && node --test tests/browser.mjs"
+    "test:browser": "npm run build && node --test tests/browser.mjs",
+    "db:local": "wrangler d1 execute PHOTOS --config wrangler.d1.local.jsonc --local --file migrations/0001_photos.sql"
   },
   "dependencies": {
     "@tiptap/react": "^3.35.3",

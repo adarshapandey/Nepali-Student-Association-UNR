@@ -5,7 +5,7 @@ import Image from '@tiptap/extension-image';
 import TextAlign from '@tiptap/extension-text-align';
 import {AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDown, ArrowUp, Bold, Download,
   ImagePlus, Italic, Link, List, ListOrdered, Plus, Redo2, Trash2, Underline, Undo2, Upload, X} from 'lucide-react';
-import {boardTiers, cleanContent, emptyDoc, FOOTER_CREDIT_LIMIT, imageURL, MAX_IMAGE, profileImageURL, referencedImages, relatedGuides, safeHref} from '../shared/content.js';
+import {boardTiers, cleanContent, emptyDoc, FOOTER_CREDIT_LIMIT, imageKey, imageURL, MAX_IMAGE, profileImageURL, referencedImages, relatedGuides, safeHref} from '../shared/content.js';
 import {upgradeContent} from '../shared/upgrade.js';
 import {api} from './api.js';
 
@@ -24,7 +24,7 @@ const developerFields = {developerTitle: 'Section heading', developerName: 'Deve
 
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const photoAccept = photoTypes.join(',') + ',.jpg,.jpeg,.png,.webp,.heic,.heif';
-const maxSourcePhoto = 30 * 1024 * 1024;
+const maxSourcePhoto = 50 * 1024 * 1024;
 
 async function preparePhoto(file) {
   const source = URL.createObjectURL(file);
@@ -36,18 +36,23 @@ async function preparePhoto(file) {
     } catch {
       throw new Error('This browser could not open the photo. Export it as JPEG or PNG and try again.');
     }
-    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     const context = canvas.getContext('2d');
     if (!context) throw new Error('This browser could not resize the photo. Try another browser.');
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const encode = type => new Promise(resolve => canvas.toBlob(resolve, type, 0.86));
-    const optimized = await encode('image/webp');
-    if (optimized?.size && optimized.size <= MAX_IMAGE) return optimized;
-    const jpeg = await encode('image/jpeg');
-    if (jpeg?.size && jpeg.size <= MAX_IMAGE) return jpeg;
+    const longEdge = Math.max(image.naturalWidth, image.naturalHeight);
+    for (const [target, quality] of [[1600, 0.86], [1600, 0.7], [1200, 0.76], [800, 0.72]]) {
+      const scale = Math.min(1, target / longEdge);
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const encode = type => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+      const optimized = await encode('image/webp');
+      if (optimized?.size && optimized.size <= MAX_IMAGE) return optimized;
+      if (optimized?.type !== 'image/webp' || target === 800) {
+        const jpeg = await encode('image/jpeg');
+        if (jpeg?.size && jpeg.size <= MAX_IMAGE) return jpeg;
+      }
+    }
     throw new Error('The photo is still too large after resizing. Try a smaller copy.');
   } finally {
     URL.revokeObjectURL(source);
@@ -131,7 +136,7 @@ function PhotoUpload({onUpload, onBusy, allowExisting = true, disabled = false})
           return;
         }
         if (file.size > maxSourcePhoto) {
-          setError('Choose a photo under 30 MiB.');
+          setError('Choose a photo up to 50 MiB.');
           return;
         }
         upload(file);
@@ -457,6 +462,8 @@ function Photos({working, published, onClose}) {
   const [cursor, setCursor] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreStatus, setRestoreStatus] = useState('');
   const inUse = new Set([...referencedImages(working), ...referencedImages(published)]);
   useEffect(() => {
     let active = true;
@@ -480,10 +487,45 @@ function Photos({working, published, onClose}) {
       setKeys(current => current.filter(item => key !== item));
     } catch (err) { setError(err.message); }
   }
-  return <Dialog title="Photos" onClose={onClose}>
+  async function restorePhotos(event) {
+    const files = [...event.currentTarget.files];
+    event.currentTarget.value = '';
+    if (!files.length) return;
+    const entries = files.map(file => ({file, key: 'images/' + file.name}));
+    if (entries.some(({key, file}) => !imageKey.test(key) || file.size > MAX_IMAGE)) {
+      setError('Choose original backup photos with their saved filenames, up to 1 MiB each.');
+      return;
+    }
+    setRestoring(true);
+    setError('');
+    setRestoreStatus('');
+    let restored = 0;
+    try {
+      for (const {file, key} of entries) {
+        const type = {jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp'}[key.split('.').at(-1)];
+        await api('admin/' + key, {method: 'PUT', file: file.slice(0, file.size, type)});
+        setKeys(current => current.includes(key) ? current : [key, ...current]);
+        restored++;
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRestoreStatus(`Restored ${restored} of ${entries.length} photos.`);
+      setRestoring(false);
+    }
+  }
+
+  return <Dialog title="Photos" onClose={onClose} busy={restoring}>
     <div className="dialog-body stack">
       <p className="muted">Upload here or while editing a section or profile. Remove a photo from every page and profile before deleting the file.</p>
-      <PhotoUpload allowExisting={false} onUpload={key => setKeys(current => [key, ...current])} />
+      <PhotoUpload allowExisting={false} disabled={restoring} onUpload={key => setKeys(current => [key, ...current])} />
+      <div className="upload-box">
+        <label>Restore photos from a backup <small>Choose the original files from the backup’s images folder. Their filenames link them to the content backup.</small>
+          <input type="file" accept=".jpg,.png,.webp" multiple disabled={restoring || busy} onChange={restorePhotos} />
+        </label>
+        {restoring && <p role="status">Restoring photos…</p>}
+        {restoreStatus && <p role="status">{restoreStatus}</p>}
+      </div>
       {busy && <p role="status">Loading photos…</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {!error && !busy && keys.length === 0 && <p className="muted">No photos uploaded yet.</p>}
@@ -492,7 +534,7 @@ function Photos({working, published, onClose}) {
           <img src={imageURL(key, true)} alt="" loading="lazy" />
           <div className="row"><a className="button subtle small" href={imageURL(key, true)} download={key.split('/')[1]}>Download</a>
             {inUse.has(key) ? <span className="muted">In use</span> :
-              <button type="button" className="icon-button danger" aria-label={'Delete photo ' + key.split('/')[1]} onClick={() => remove(key)}><Trash2 size={17} /></button>}
+              <button type="button" className="icon-button danger" disabled={restoring} aria-label={'Delete photo ' + key.split('/')[1]} onClick={() => remove(key)}><Trash2 size={17} /></button>}
           </div>
         </div>)}
       </div>

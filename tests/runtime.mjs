@@ -1,4 +1,4 @@
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {createServer} from 'node:net';
@@ -24,13 +24,22 @@ export async function runtime(test) {
   const password = randomBytes(32).toString('base64url');
   const secret = randomBytes(32).toString('base64url');
   const hash = await makeHash(password);
+  const env = {...process.env, WRANGLER_LOG_PATH: join(dir, 'wrangler.log'), WRANGLER_SEND_METRICS: 'false'};
+  const init = spawnSync('node_modules/.bin/wrangler', [
+    'd1', 'execute', 'PHOTOS', '--config', 'wrangler.d1.local.jsonc', '--local',
+    '--file', 'migrations/0001_photos.sql', '--persist-to', dir,
+  ], {env, encoding: 'utf8'});
+  if (init.status !== 0) {
+    await rm(dir, {recursive: true, force: true});
+    throw new Error('Could not initialize test D1 database.\n' + init.stderr);
+  }
   const child = spawn('node_modules/.bin/wrangler', [
-    'pages', 'dev', 'dist', '--kv', 'CONTENT', '--r2', 'PHOTOS', '--compatibility-date', '2026-12-15',
+    'pages', 'dev', 'dist', '--kv', 'CONTENT', '--d1', 'PHOTOS=9ed47860-18e1-4934-8c5e-c54f73fc50d3', '--compatibility-date', '2026-12-15',
     '--persist-to', dir, '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', '0',
     '--binding', 'ADMIN_USERNAME=local-test',
     '--binding', 'ADMIN_PASSWORD_HASH=' + hash,
     '--binding', 'SESSION_SECRET=' + secret,
-  ], {env: {...process.env, WRANGLER_LOG_PATH: join(dir, 'wrangler.log'), WRANGLER_SEND_METRICS: 'false'}});
+  ], {env});
   let output = '';
   child.stdout.on('data', chunk => { output += chunk; });
   child.stderr.on('data', chunk => { output += chunk; });

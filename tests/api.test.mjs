@@ -36,7 +36,7 @@ test('existing content keeps its revision, custom copy, and members when upgrade
   assert.equal(upgradeContent({...old, boardMembers: []}).boardMembers.length, 13);
 });
 
-test('Pages API enforces sessions and publishes validated KV content with approved R2 photos', async t => {
+test('Pages API enforces sessions and publishes validated KV content with approved D1 photos', async t => {
   const {base, password, secret, hash} = await runtime(t);
   const request = client(base);
   const starter = await (await request('content')).json();
@@ -77,6 +77,16 @@ test('Pages API enforces sessions and publishes validated KV content with approv
   const {key: discarded} = await second.json();
   assert.equal((await request('admin/' + discarded, {method: 'DELETE', headers: {'If-Match': '"starter"'}})).status, 204);
   assert.equal((await request('admin/' + discarded)).status, 404);
+  const restore = (file, withoutCookie = false) => request('admin/' + discarded, {
+    method: 'PUT', file, headers: {'Content-Type': 'image/png'}, withoutCookie,
+  });
+  assert.equal((await restore(photo, true)).status, 401);
+  assert.equal((await restore(photo)).status, 200);
+  assert.equal((await restore(photo)).status, 200);
+  const different = Buffer.from(photo);
+  different[35] ^= 1;
+  assert.equal((await restore(different)).status, 409);
+  assert.deepEqual(Buffer.from(await (await request('admin/' + discarded)).arrayBuffer()), photo);
   assert.ok((await (await request('admin/images')).json()).keys.includes(key));
 
   const current = await (await request('admin/content')).json();

@@ -128,7 +128,21 @@ test('desktop and mobile journeys, rich editing, board photos, and JSON backup',
   await page.getByLabel('Instagram URL').fill('https://www.instagram.com/nsa-example/');
   await page.getByLabel('Developer biography').fill('Graduate student developer');
   const developerEditor = page.locator('section').filter({has: page.getByRole('heading', {name: 'Developer profile', exact: true})});
-  await developerEditor.getByLabel(/Choose a photo/).setInputFiles({name: 'developer-test.png', mimeType: 'image/png', buffer: photo});
+  const highResolution = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3600;
+    canvas.height = 2400;
+    const context = canvas.getContext('2d');
+    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, '#112d4f');
+    gradient.addColorStop(1, '#58908d');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  await developerEditor.getByLabel(/Choose a photo/).setInputFiles({
+    name: 'developer-test.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(highResolution, 'base64'),
+  });
   await developerEditor.getByText('Photo attached. Apply changes, then publish.').waitFor();
   await developerEditor.getByRole('img', {name: 'Developer photo preview'}).waitFor();
   await page.getByRole('button', {name: 'Apply changes'}).click();
@@ -150,7 +164,9 @@ test('desktop and mobile journeys, rich editing, board photos, and JSON backup',
   await visitor.getByText('Graduate student developer').waitFor();
   await visitor.getByRole('heading', {name: 'Aarav Updated'}).waitFor();
   await visitor.locator('.developer-card img').scrollIntoViewIfNeeded();
-  assert.equal(await visitor.locator('.developer-card img').evaluate(async image => { await image.decode(); return image.naturalWidth; }), 1);
+  assert.equal(await visitor.locator('.developer-card img').evaluate(async image => { await image.decode(); return image.naturalWidth; }), 1600);
+  const developerSource = await visitor.locator('.developer-card img').getAttribute('src');
+  assert.ok((await (await visitor.request.get(base + developerSource)).body()).length <= 1024 * 1024);
   await visitor.goto(base + '/resources');
   await visitor.getByRole('link', {name: 'Instagram'}).waitFor();
   assert.equal(await visitor.getByRole('link', {name: 'Instagram'}).getAttribute('href'), 'https://www.instagram.com/nsa-example/');
