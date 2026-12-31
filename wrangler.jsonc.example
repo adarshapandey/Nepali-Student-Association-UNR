@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "REPLACE_WITH_YOUR_PAGES_PROJECT",
+  "compatibility_date": "2026-12-15",
+  "pages_build_output_dir": "./dist",
+  "kv_namespaces": [{"binding": "CONTENT", "id": "REPLACE_WITH_PRODUCTION_NAMESPACE_ID"}],
+  "r2_buckets": [{"binding": "PHOTOS", "bucket_name": "REPLACE_WITH_PRODUCTION_BUCKET"}]
+}
