@@ -1,4 +1,4 @@
-import starter from './starter.json' with {type: 'json'};
+import starter from './starter.js';
 
 const previousHomeIntro = 'Your student-built guide to moving to Reno, settling in at UNR, and finding a little bit of home along the way.';
 const previousAboutIntro = 'The Nepali Students Association at the University of Nevada, Reno is a community for students building a life away from home.';

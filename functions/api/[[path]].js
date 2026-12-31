@@ -1,4 +1,4 @@
-import starter from '../../shared/starter.json' with {type: 'json'};
+import starter from '../../shared/starter.js';
 import {cleanContent, CONTENT_KEY, imageKey, MAX_CONTENT, referencedImages} from '../../shared/content.js';
 import {login, logout, session} from '../../server/auth.js';
 import {json, readJSON, RequestError, sameOrigin} from '../../server/http.js';

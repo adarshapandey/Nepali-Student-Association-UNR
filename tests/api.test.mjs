@@ -3,7 +3,7 @@ import test from 'node:test';
 import {setTimeout as wait} from 'node:timers/promises';
 import {cleanContent, cleanRich, safeHref, MAX_IMAGE} from '../shared/content.js';
 import {client, photo, runtime} from './runtime.mjs';
-import starterContent from '../shared/starter.json' with {type: 'json'};
+import starterContent from '../shared/starter.js';
 import {upgradeContent} from '../shared/upgrade.js';
 
 test('rich text accepts a constrained document and rejects unsafe attributes', () => {

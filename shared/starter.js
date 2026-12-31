@@ -1,4 +1,4 @@
-{
+export default {
   "version": 2,
   "revision": "starter",
   "updatedAt": null,
@@ -1436,4 +1436,4 @@
     "developerWebsite": "https://adarshapandey07.com.np",
     "developerImage": ""
   }
-}
+};
